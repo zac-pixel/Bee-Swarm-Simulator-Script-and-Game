@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Bee Swarm Evolution</title>
+    <style>
+        :root { --primary: #f1c40f; --dark: #2c3e50; --red: #e74c3c; --blue: #3498db; --mythic: #9b59b6; }
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Tahoma, sans-serif; background: #2d5a27; touch-action: none; user-select: none; }
+        
+        /* UI Elements */
+        #ui { position: absolute; top: 10px; left: 10px; pointer-events: none; z-index: 100; }
+        .stat { background: rgba(0,0,0,0.85); color: white; padding: 10px; border-radius: 8px; margin-bottom: 5px; border-left: 5px solid var(--primary); width: 200px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
+        
+        #player { position: absolute; width: 40px; height: 40px; background: #333; border: 3px solid #fff; border-radius: 50%; transform: translate(-50%, -50%); z-index: 50; box-shadow: 0 0 15px rgba(255,255,255,0.4); }
+        .bee { position: absolute; width: 18px; height: 14px; border-radius: 5px; z-index: 40; border: 1px solid black; font-size: 9px; text-align: center; font-weight: bold; line-height: 14px; transition: transform 0.2s; }
+        .mythic-bee { box-shadow: 0 0 10px #ff00ff, 0 0 5px white; border: 2px solid #fff; }
+
+        /* Fields */
+        .field { position: absolute; border-radius: 30px; opacity: 0.4; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; pointer-events: none; font-size: 1.2rem; border: 4px dashed rgba(255,255,255,0.3); }
+        #field-red { top: 150px; right: 20px; width: 220px; height: 220px; background: var(--red); }
+        #field-blue { bottom: 50px; left: 50%; transform: translateX(-50%); width: 450px; height: 180px; background: var(--blue); }
+        #field-white { top: 150px; left: 20px; width: 220px; height: 220px; background: #fff; color: #333; }
+
+        #hive { position: absolute; top: 0; left: 0; width: 110px; height: 90px; background: #e67e22; border-bottom-right-radius: 50px; color: white; text-align: center; line-height: 90px; font-weight: bold; border: 4px solid #d35400; z-index: 60; }
+
+        /* Menus */
+        .menu { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; border: 5px solid var(--primary); border-radius: 15px; padding: 20px; z-index: 200; display: none; width: 280px; max-height: 400px; overflow-y: auto; text-align: center; }
+        #shop { position: absolute; bottom: 20px; right: 20px; background: white; padding: 10px; border-radius: 12px; border: 3px solid var(--primary); z-index: 100; }
+        .btn { cursor: pointer; padding: 10px; background: var(--primary); border: none; font-weight: bold; border-radius: 8px; width: 100%; margin-top: 5px; }
+        .btn-blue { background: var(--blue); color: white; }
+        .btn-purple { background: var(--mythic); color: white; }
+
+        /* Entities */
+        #spider { position: absolute; width: 60px; height: 60px; background: #222; border: 4px solid var(--red); border-radius: 12px; z-index: 45; display: flex; flex-direction: column; align-items: center; justify-content: center; color: white; font-size: 10px; font-weight: bold; }
+        .storm-coin { position: absolute; width: 30px; height: 30px; background: gold; border: 3px solid #b8860b; border-radius: 50%; z-index: 48; display: flex; align-items: center; justify-content: center; font-weight: bold; animation: spin 1s infinite linear; }
+        @keyframes spin { from { transform: rotateY(0deg); } to { transform: rotateY(360deg); } }
+    </style>
+</head>
+<body>
+
+<div id="hive">CONVERT</div>
+<div id="field-red" class="field">ROSE</div>
+<div id="field-blue" class="field">PINE</div>
+<div id="field-white" class="field">DAISY</div>
+
+<div id="spider">SPIDER<br><span id="spider-hp">500</span></div>
+
+<div id="ui">
+    <div class="stat">🍯 Honey: <span id="honey">0</span></div>
+    <div class="stat">🎒 Bag: <span id="pollen">0</span> / <span id="cap">1000</span></div>
+    <div id="storm-timer" class="stat" style="background: var(--mythic); font-size: 0.75em;">Storm in: 30:00</div>
+</div>
+
+<div id="shop">
+    <button class="btn" onclick="buyBee()">Royal Jelly (100 🍯)</button>
+    <button class="btn btn-blue" onclick="toggleMenu('inventory-menu')">My Bees</button>
+    <button class="btn btn-purple" onclick="toggleMenu('code-menu')">Codes</button>
+</div>
+
+<div id="code-menu" class="menu">
+    <h3>PROMO CODES</h3>
+    <input type="text" id="code-input" placeholder="Type here..." style="width:80%; padding:10px; margin-bottom:10px;">
+    <button class="btn" onclick="redeemCode()">REDEEM</button>
+    <button class="btn btn-blue" onclick="toggleMenu('code-menu')">CLOSE</button>
+</div>
+
+<div id="inventory-menu" class="menu">
+    <h3>BEE INVENTORY</h3>
+    <div id="bee-list"></div>
+    <button class="btn" onclick="toggleMenu('inventory-menu')">CLOSE</button>
+</div>
+
+<div id="player"></div>
+
+<script>
+    // --- VARIABLES ---
+    let honey = 0, pollen = 0, capacity = 1000, bees = [], stormCoins = [];
+    let pX = window.innerWidth/2, pY = window.innerHeight/2;
+    let stormCooldown = 1800; // 30 minutes
+    let spider = { x: 400, y: 400, hp: 500, alive: true };
+    let usedCodes = JSON.parse(localStorage.getItem('usedCodes')) || [];
+
+    // --- INITIALIZATION ---
+    function load() {
+        const saved = JSON.parse(localStorage.getItem('BeeSimSave'));
+        if(saved) {
+            honey = saved.honey; capacity = saved.capacity;
+            saved.beeData.forEach(b => spawnBee(b.color, b.power, b.level, b.xp));
+        } else {
+            for(let i=0; i<2; i++) spawnBee("#ffffff", 1.5, 1, 0);
+        }
+        updateUI();
+    }
+
+    function save() {
+        const beeData = bees.map(b => ({ color: b.color, power: b.power, level: b.level, xp: b.xp }));
+        localStorage.setItem('BeeSimSave', JSON.stringify({ honey, capacity, beeData }));
+        localStorage.setItem('usedCodes', JSON.stringify(usedCodes));
+    }
+
+    // --- CORE GAMEPLAY ---
+    function spawnBee(color, power, level, xp) {
+        const bEl = document.createElement('div');
+        bEl.className = 'bee' + (color === "#ff00ff" ? ' mythic-bee' : '');
+        bEl.style.backgroundColor = color;
+        document.body.appendChild(bEl);
+        bees.push({ el: bEl, x: pX, y: pY, color, power, level, xp, nextLvl: 100 * level });
+        updateInventoryUI();
+    }
+
+    function buyBee() {
+        if(honey >= 100) {
+            honey -= 100;
+            let rand = Math.random();
+            if(rand < 0.05) spawnBee("#ff00ff", 15, 1, 0); // Mythic
+            else if(rand < 0.25) spawnBee("#ff4757", 4, 1, 0); // Red
+            else if(rand < 0.50) spawnBee("#3498db", 4, 1, 0); // Blue
+            else spawnBee("#ffffff", 2, 1, 0); // Common
+            updateUI();
+            save();
+        }
+    }
+
+    function redeemCode() {
+        let val = document.getElementById('code-input').value.toUpperCase();
+        if(usedCodes.includes(val)) return alert("Already used!");
+        if(val === "BEESROCK") { honey += 500; usedCodes.push(val); }
+        if(val === "MYTHIC") { spawnBee("#ff00ff", 15, 1, 0); usedCodes.push(val); }
+        updateUI(); save(); toggleMenu('code-menu');
+    }
+
+    // --- GAME LOOPS ---
+    setInterval(() => {
+        // Storm Timer
+        stormCooldown--;
+        if(stormCooldown <= 0) {
+            stormCooldown = 1800;
+            startStorm();
+        }
+        let m = Math.floor(stormCooldown/60), s = stormCooldown%60;
+        document.getElementById('storm-timer').innerText = `Storm in: ${m}:${s < 10 ? '0' : ''}${s}`;
+
+        // Spider AI
+        if(spider.alive) {
+            let d = Math.hypot(spider.x - pX, spider.y - pY);
+            if(d < 250) { spider.x += (pX - spider.x)*0.02; spider.y += (pY - spider.y)*0.02; }
+            if(d < 40) pollen = Math.max(0, pollen - 5);
+            const sEl = document.getElementById('spider');
+            sEl.style.left = spider.x + 'px'; sEl.style.top = spider.y + 'px';
+            document.getElementById('spider-hp').innerText = Math.floor(spider.hp);
+        }
+
+        // Bee Behavior
+        bees.forEach((b, i) => {
+            let tx, ty;
+            let dToSpider = Math.hypot(b.x - spider.x, b.y - spider.y);
+            
+            if(spider.alive && Math.hypot(pX - spider.x, pY - spider.y) < 300) {
+                tx = spider.x; ty = spider.y;
+                if(dToSpider < 30) { spider.hp -= (b.level * 0.1); b.xp += 0.5; }
+            } else {
+                tx = pX + (Math.cos(Date.now()/500 + i) * 60);
+                ty = pY + (Math.sin(Date.now()/500 + i) * 60);
+                if(pollen < capacity) {
+                    pollen = Math.min(capacity, pollen + (b.power * 0.05 * b.level));
+                    b.xp += 0.1;
+                }
+            }
+
+            if(b.xp >= b.nextLvl) { b.level++; b.xp = 0; b.nextLvl *= 1.5; }
+            b.x += (tx - b.x) * 0.1; b.y += (ty - b.y) * 0.1;
+            b.el.style.left = b.x + 'px'; b.el.style.top = b.y + 'px';
+            b.el.innerText = b.level;
+        });
+
+        // Storm Coins
+        stormCoins.forEach((c, i) => {
+            c.y += 4; c.el.style.top = c.y + 'px';
+            if(Math.hypot(pX - c.x, pY - c.y) < 40) { honey += 100; c.el.remove(); stormCoins.splice(i,1); updateUI(); }
+            else if(c.y > window.innerHeight) { c.el.remove(); stormCoins.splice(i,1); }
+        });
+
+        // Convert at Hive
+        if(pX < 110 && pY < 90 && pollen > 0) { honey += Math.floor(pollen); pollen = 0; updateUI(); save(); }
+        document.getElementById('pollen').innerText = Math.floor(pollen);
+    }, 40);
+
+    function startStorm() {
+        let count = 0;
+        let itv = setInterval(() => {
+            const el = document.createElement('div');
+            el.className = 'storm-coin'; el.innerText = "🍯";
+            let x = Math.random()*window.innerWidth;
+            el.style.left = x + 'px'; document.body.appendChild(el);
+            stormCoins.push({ el, x, y: -50 });
+            if(++count > 40) clearInterval(itv);
+        }, 300);
+    }
+
+    // --- UI HELPERS ---
+    function toggleMenu(id) {
+        let m = document.getElementById(id);
+        m.style.display = (m.style.display === 'block') ? 'none' : 'block';
+        if(id === 'inventory-menu') updateInventoryUI();
+    }
+
+    function updateUI() {
+        document.getElementById('honey').innerText = honey;
+        document.getElementById('cap').innerText = capacity;
+    }
+
+    function updateInventoryUI() {
+        const container = document.getElementById('bee-list');
+        container.innerHTML = bees.map((b, i) => `
+            <div style="border-bottom:1px solid #eee; padding:5px; display:flex; justify-content:space-between;">
+                <span>Lvl ${b.level} Bee</span>
+                <button onclick="bees[${i}].el.remove(); bees.splice(${i},1); updateInventoryUI(); save();" style="width:50px; background:red; color:white; border:none; border-radius:4px;">X</button>
+            </div>
+        `).join('');
+    }
+
+    window.addEventListener('pointermove', e => { pX = e.clientX; pY = e.clientY; player.style.left = pX+'px'; player.style.top = pY+'px'; });
+
+    load();
+</script>
+</body>
+</html>
